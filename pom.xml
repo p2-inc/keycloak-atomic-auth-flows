@@ -4,7 +4,7 @@
 
     <groupId>io.phasetwo.keycloak</groupId>
     <artifactId>keycloak-atomic-auth-flows</artifactId>
-    <version>0.5-SNAPSHOT</version>
+    <version>0.6-SNAPSHOT</version>
     <packaging>jar</packaging>
 
     <name>keycloak-atomic-auth-flows</name>
