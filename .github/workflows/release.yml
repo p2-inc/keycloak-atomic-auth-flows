@@ -130,8 +130,13 @@ jobs:
             rm -rf "$GNUPGHOME"
           }
           trap cleanup EXIT
-          # GPG_KEY is the base64-encoded secret key export (no passphrase).
-          printf '%s' "$GPG_KEY" | base64 -d | gpg --batch --quiet --import
+          # GPG_KEY is the secret key export (no passphrase), stored either ASCII-armored or
+          # base64-encoded depending on the repo.
+          if printf '%s' "$GPG_KEY" | grep -q -- '-----BEGIN PGP PRIVATE KEY BLOCK-----'; then
+            printf '%s\n' "$GPG_KEY" | gpg --batch --quiet --import
+          else
+            printf '%s' "$GPG_KEY" | tr -d '[:space:]' | base64 -d | gpg --batch --quiet --import
+          fi
           unset GPG_KEY
           gpg --batch --list-secret-keys "$GPG_KEY_ID" >/dev/null
 
@@ -161,7 +166,7 @@ jobs:
           git add -u -- '*pom.xml'
           git commit -m "[ci skip] prepare for next development iteration"
 
-      # The deploy key (base64-encoded, as the action expected it) is written to a directory that
+      # The deploy key is written to a directory that
       # is deleted when the step ends. github.com's host keys are pinned (from
       # https://api.github.com/meta) instead of trusted on first use. --atomic: the branch and the
       # tag are pushed together or not at all.
@@ -174,7 +179,13 @@ jobs:
           set -euo pipefail
           ssh_dir="$(mktemp -d)"
           trap 'rm -rf "$ssh_dir"' EXIT
-          (umask 077 && printf '%s' "$SSH_PRIVATE_KEY" | base64 -d > "$ssh_dir/id")
+          # The deploy key is stored either as a plain OpenSSH/PEM key or base64-encoded,
+          # depending on the repo; the old action accepted both.
+          if printf '%s' "$SSH_PRIVATE_KEY" | grep -q -- '-----BEGIN [A-Z ]*PRIVATE KEY-----'; then
+            (umask 077 && printf '%s\n' "$SSH_PRIVATE_KEY" > "$ssh_dir/id")
+          else
+            (umask 077 && printf '%s' "$SSH_PRIVATE_KEY" | tr -d '[:space:]' | base64 -d > "$ssh_dir/id")
+          fi
           unset SSH_PRIVATE_KEY
           cat > "$ssh_dir/known_hosts" <<'EOF'
           github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl
